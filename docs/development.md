@@ -72,10 +72,10 @@ Push and pull-request CI runs `bun run ci`, `bun pm pack --dry-run`, and a provi
 | Lane | Bun | Pi development graph | Install |
 | --- | --- | --- | --- |
 | locked baseline | latest stable (>=1.4.2) | `pi-ai` and `pi-coding-agent` exact 1.5.1 lockfile graph | `bun install --frozen-lockfile` |
-| Pi 1.6 compatibility | latest stable (>=1.4.2) | complete exact 1.6.0 runtime graph in an ephemeral install | `bun install --no-save` |
+| Pi 1.7 compatibility | latest stable (>=1.4.2) | complete exact 1.7.0 runtime graph in an ephemeral install | `bun install --no-save` |
 | older transcript compatibility | latest stable (>=1.4.2) | complete exact 0.87.1 runtime graph in an ephemeral install | `bun install --no-save` |
 
-The 1.5.1 and 1.6.0 runtime maps both contain `pi-agent-core`, `pi-ai`,
+The 1.5.1 and 1.7.0 runtime maps both contain `pi-agent-core`, `pi-ai`,
 `pi-codemode`, `pi-coding-agent`, `pi-mcp`, `pi-schema`, `pi-telemetry`, and
 `pi-tui`, all under `@earendil-works` at the lane's exact version. `pi-schema`
 is a transitive runtime dependency of `pi-ai` and `pi-agent-core`; omitting it
@@ -154,8 +154,8 @@ No Kiro runtime changes are needed for this upgrade:
   USD. Mocked regressions cover both usage paths without claiming provider
   billing metadata.
 - Pi's native extension-update notices read the root `CHANGELOG.md` by default.
-  Package version `2026.1121.1` (release tag `v20261121-1`) and its matching
-  `## [2026.1121.1]` heading allow the next fresh launch after an update to show
+  Package version `2026.1129.1` (release tag `v20261129-1`) and its matching
+  `## [2026.1129.1]` heading allow the next fresh launch after an update to show
   these notes. First discovery records the version without a notice;
   `/changelog` does not show extension package changelogs.
 - Authentication, discovery, instrumentation hooks, cancellation, bounded
