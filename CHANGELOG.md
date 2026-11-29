@@ -1,5 +1,9 @@
 # Changelog
 
+## [2026.1129.1]
+
+- Check the exact Pi `1.7.0` graph in compatibility CI. Keep the locked Pi `1.5.1` graph and the legacy lane. No provider behavior changes.
+
 ## [2026.1121.1]
 
 - Align the package version and changelog heading with release `v20261121-1`.
