@@ -1,5 +1,9 @@
 # Changelog
 
+## [2026.1205.1]
+
+- Check the exact Pi `1.8.0` graph in compatibility CI. Keep the locked Pi `1.5.1` graph and the legacy lane. No provider behavior changes.
+
 ## [2026.1129.1]
 
 - Check the exact Pi `1.7.0` graph in compatibility CI. Keep the locked Pi `1.5.1` graph and the legacy lane. No provider behavior changes.
