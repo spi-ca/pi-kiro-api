@@ -2,10 +2,15 @@ import { describe, expect, test } from "bun:test";
 import type { ApiKeyCredential, ModelsStoreEntry, RefreshModelsContext } from "@earendil-works/pi-ai";
 import { getSupportedThinkingLevels, normalizeContext } from "@earendil-works/pi-ai";
 import type { KiroHistoryEntry, KiroUserInputMessage } from "../src/kiro/transform.ts";
+import type { KiroModel } from "../src/kiro/models.ts";
 import {
   DEFAULT_KIRO_REGION,
   KIRO_PROVIDER_ID,
+  canonicalModel,
+  catalogCacheEtag,
+  catalogScopeDigest,
   createKiroProvider,
+  kiroBaseUrl,
   resolveKiroRegion,
 } from "../src/kiro/provider-auth.ts";
 
@@ -31,6 +36,22 @@ async function withMockFetch<T>(
   } finally {
     globalThis.fetch = originalFetch;
   }
+}
+
+function rawCatalogModel(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    api: "kiro-api",
+    provider: KIRO_PROVIDER_ID,
+    id: "claude-sonnet-4-6",
+    wireModelId: "claude-sonnet-4.6",
+    baseUrl: kiroBaseUrl("eu-central-1"),
+    name: "Claude Sonnet 4.6",
+    input: ["text"],
+    reasoning: true,
+    contextWindow: 200_000,
+    maxTokens: 8_192,
+    ...overrides,
+  };
 }
 
 function credential(key = "stored-key", region = "eu-central-1"): ApiKeyCredential {
@@ -891,6 +912,108 @@ describe("Kiro native provider authentication", () => {
       const levels = getSupportedThinkingLevels(model);
       expect(levels).toContain("xhigh");
       expect(levels).toContain("max");
+    }
+  });
+
+  test("canonicalModel preserves a sanitized label and rank", () => {
+    const endpoint = kiroBaseUrl("eu-central-1");
+    const preserved = canonicalModel(
+      rawCatalogModel({ label: "  preset  ", rank: 2 }),
+      endpoint,
+    ) as KiroModel | undefined;
+    expect(preserved).toMatchObject({ id: "claude-sonnet-4-6", label: "preset", rank: 2 });
+
+    // An explicit rank of 0 is valid and must survive.
+    const zeroRank = canonicalModel(rawCatalogModel({ rank: 0 }), endpoint) as KiroModel | undefined;
+    expect(zeroRank?.rank).toBe(0);
+    expect(zeroRank && Object.hasOwn(zeroRank, "label")).toBe(false);
+
+    // A JSON round trip, as through Pi's persisted models store, keeps both.
+    const roundTripped = canonicalModel(JSON.parse(JSON.stringify(preserved)), endpoint) as KiroModel | undefined;
+    expect(roundTripped).toMatchObject({ label: "preset", rank: 2 });
+  });
+
+  test("canonicalModel silently omits invalid label and rank values", () => {
+    const endpoint = kiroBaseUrl("eu-central-1");
+    for (const label of [42, {}, [], null, true, "   "]) {
+      const model = canonicalModel(rawCatalogModel({ label, rank: 3 }), endpoint) as KiroModel | undefined;
+      expect(model).toBeDefined();
+      expect(model?.rank).toBe(3);
+      expect(model && Object.hasOwn(model, "label")).toBe(false);
+    }
+    for (const rank of [-1, -0.5, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, "1", null, {}, []]) {
+      const model = canonicalModel(rawCatalogModel({ label: "preset", rank }), endpoint) as KiroModel | undefined;
+      expect(model).toBeDefined();
+      expect(model?.label).toBe("preset");
+      expect(model && Object.hasOwn(model, "rank")).toBe(false);
+    }
+  });
+
+  test("persisted catalog restore preserves label and rank and omits invalid ones", async () => {
+    const key = "label-rank-key";
+    const region = "eu-central-1";
+    const source = createKiroProvider();
+    let persisted: ModelsStoreEntry | undefined;
+    await withMockFetch(
+      async () => new Response(JSON.stringify(MODEL_LIST), { status: 200 }),
+      async () =>
+        source.refreshModels?.(
+          refreshContext(credential(key, region), {
+            publish: async ({ persist, update }) => {
+              persisted = persist ?? undefined;
+              update?.();
+              return true;
+            },
+          }),
+        ),
+    );
+    if (!persisted) throw new Error("catalog was not persisted");
+
+    const endpoint = kiroBaseUrl(region);
+    const hints = [
+      { label: "preset", rank: 1 },
+      { label: "long context", rank: 2 },
+    ];
+    const labeled = persisted.models.map((model, index) => {
+      const canonical = canonicalModel({ ...model, ...hints[index]! }, endpoint);
+      if (!canonical) throw new Error("persisted model did not canonicalize");
+      return canonical;
+    });
+    const scope = await catalogScopeDigest(key, region);
+    const stored: ModelsStoreEntry = {
+      // JSON round trip, as Pi's models store persists the entry.
+      models: JSON.parse(JSON.stringify(labeled)),
+      etag: await catalogCacheEtag(scope, key, labeled),
+    };
+
+    const restored = createKiroProvider();
+    await withMockFetch(
+      async () => {
+        throw new Error("offline cache restore must not fetch");
+      },
+      async () =>
+        restored.refreshModels?.(
+          refreshContext(credential(key, region), { allowNetwork: false, stored }),
+        ),
+    );
+    expect(restored.getModels()).toEqual(labeled);
+    expect(restored.getModels()[0]).toMatchObject({ label: "preset", rank: 1 });
+    expect(restored.getModels()[1]).toMatchObject({ label: "long context", rank: 2 });
+
+    // Invalid hints in a stored entry are omitted during canonicalization,
+    // so the entry still restores to the clean catalog its etag binds.
+    const invalidStored: ModelsStoreEntry = {
+      ...persisted,
+      models: persisted.models.map((model) => ({ ...model, label: 123, rank: -1 })),
+    };
+    const restoredInvalid = createKiroProvider();
+    await restoredInvalid.refreshModels?.(
+      refreshContext(credential(key, region), { allowNetwork: false, stored: invalidStored }),
+    );
+    expect(restoredInvalid.getModels()).toEqual(source.getModels());
+    for (const model of restoredInvalid.getModels()) {
+      expect(Object.hasOwn(model, "label")).toBe(false);
+      expect(Object.hasOwn(model, "rank")).toBe(false);
     }
   });
 

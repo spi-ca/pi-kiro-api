@@ -1,5 +1,9 @@
 # Changelog
 
+## [2026.1226.1]
+
+- Check the exact Pi `1.12.0` graph in compatibility CI. Keep the locked Pi `1.5.1` graph and the legacy `0.87.1` lane. Preserve a valid model `label` and `rank` through catalog canonicalization, including persisted-cache restore.
+
 ## [2026.1223.2]
 
 - Check the exact Pi `1.11.0` graph in compatibility CI. Keep the locked Pi `1.5.1` graph and the legacy `0.87.1` lane. No provider behavior changes.
