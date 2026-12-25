@@ -1004,7 +1004,8 @@ describe("Kiro native provider authentication", () => {
     // so the entry still restores to the clean catalog its etag binds.
     const invalidStored: ModelsStoreEntry = {
       ...persisted,
-      models: persisted.models.map((model) => ({ ...model, label: 123, rank: -1 })),
+      // Deliberately invalid hints: cast past the Pi 1.9+ `label: string` model type.
+      models: persisted.models.map((model) => ({ ...model, label: 123, rank: -1 })) as unknown as ModelsStoreEntry["models"],
     };
     const restoredInvalid = createKiroProvider();
     await restoredInvalid.refreshModels?.(
