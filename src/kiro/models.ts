@@ -52,6 +52,18 @@ export type KiroModel = Model<"kiro-api"> & {
    * `<thinking_mode>` system-prompt directive, which the provider ignores.
    */
   reasoningHidden?: boolean;
+  /**
+   * Optional display label shown next to the model ID by Pi 1.9+ model
+   * pickers. Preserved through catalog canonicalization when it is a
+   * non-empty trimmed string.
+   */
+  label?: string;
+  /**
+   * Optional sort rank (Pi 1.9+): a higher rank sorts below similar matches
+   * from providers that leave it unset. Preserved through catalog
+   * canonicalization when finite and non-negative.
+   */
+  rank?: number;
 };
 
 /**

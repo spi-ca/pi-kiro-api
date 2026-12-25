@@ -150,7 +150,7 @@ function storedThinkingLevelMap(value: unknown): unknown | undefined {
   return copied;
 }
 
-function canonicalModel(model: unknown, endpoint: string): Model<KiroApi> | undefined {
+export function canonicalModel(model: unknown, endpoint: string): Model<KiroApi> | undefined {
   if (!isPlainDataRecord(model)) return undefined;
 
   const api = ownDataValue(model, "api");
@@ -167,6 +167,8 @@ function canonicalModel(model: unknown, endpoint: string): Model<KiroApi> | unde
   const firstTokenTimeout = ownDataValue(model, "firstTokenTimeout");
   const hasThinkingLevelMap = hasOwnProperty(model, "thinkingLevelMap");
   const thinkingLevelMap = storedThinkingLevelMap(ownDataValue(model, "thinkingLevelMap"));
+  const label = ownDataValue(model, "label");
+  const rank = ownDataValue(model, "rank");
 
   if (
     api !== "kiro-api" ||
@@ -202,6 +204,16 @@ function canonicalModel(model: unknown, endpoint: string): Model<KiroApi> | unde
   // input, and these values are interpolated into the system prompt.
   const sanitizedThinkingLevelMap = sanitizeThinkingLevelMap(thinkingLevelMap);
 
+  // Optional display/sort hints (Pi 1.9+). Neither is required for streaming,
+  // so a malformed value is silently omitted rather than rejecting the model.
+  // Persisted catalogs are caller-controlled input: the label goes through
+  // the same nonEmpty trim as `name`, and rank must be a finite,
+  // non-negative number. Both are read above through own data descriptors,
+  // so cache accessors never execute.
+  const sanitizedLabel = nonEmpty(label);
+  const sanitizedRank =
+    typeof rank === "number" && Number.isFinite(rank) && rank >= 0 ? rank : undefined;
+
   return {
     id,
     wireModelId,
@@ -217,6 +229,8 @@ function canonicalModel(model: unknown, endpoint: string): Model<KiroApi> | unde
     maxTokens,
     ...(reasoningHidden ? { reasoningHidden: true } : {}),
     ...(firstTokenTimeout !== undefined ? { firstTokenTimeout } : {}),
+    ...(sanitizedLabel !== undefined ? { label: sanitizedLabel } : {}),
+    ...(sanitizedRank !== undefined ? { rank: sanitizedRank } : {}),
   } as KiroModel;
 }
 
@@ -321,7 +335,7 @@ function hex(bytes: ArrayBuffer): string {
 }
 
 /** A non-secret digest binds the persisted catalog to the exact key and region. */
-async function catalogScopeDigest(key: string, region: string): Promise<string> {
+export async function catalogScopeDigest(key: string, region: string): Promise<string> {
   const bytes = new TextEncoder().encode(`pi-kiro-api/catalog-scope/v1\0${key}\0${region}`);
   return CATALOG_SCOPE_PREFIX + hex(await crypto.subtle.digest("SHA-256", bytes));
 }
@@ -331,7 +345,7 @@ async function catalogScopeDigest(key: string, region: string): Promise<string> 
  * the key. The cache is user-writable, so scope matching alone does not prove
  * that its public-ID → wire-ID allowlist was not modified after publication.
  */
-async function catalogCacheEtag(scope: string, key: string, models: readonly Model<KiroApi>[]): Promise<string> {
+export async function catalogCacheEtag(scope: string, key: string, models: readonly Model<KiroApi>[]): Promise<string> {
   const hmacKey = await crypto.subtle.importKey(
     "raw",
     new TextEncoder().encode(key),
